@@ -36,4 +36,4 @@ systemctl --no-pager --lines=5 status seller-studio || true
 PORT="$(grep -E '^PORT=' /etc/seller-studio.env | cut -d= -f2)"
 echo
 echo "Seller studio: http://$(hostname -I | awk '{print $1}'):${PORT:-8080}"
-echo "Add the Claude and ERP keys with: sudo nano /etc/seller-studio.env, then: sudo systemctl restart seller-studio"
+echo "Add the ERP key and secret (and optionally a Claude API key) with: sudo nano /etc/seller-studio.env, then: sudo systemctl restart seller-studio"

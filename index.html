@@ -577,7 +577,7 @@ function renderCatalogue(){
   $("#cat-sort").addEventListener("change",e=>{ cat.sort = e.target.value; loadCat(false); });
   $("#refresh").addEventListener("click",()=>{ loadCat(true); loadStats(true); });
   wireOut("catalogue");
-  drawKpis(); drawSel(); drawCat();
+  drawKpis(); drawSel(); drawCat(); offerClaude();
   if(mcp && !cat.rows.length && !cat.loading && !cat.err) { loadCat(false); loadStats(false); }
 }
 
@@ -728,6 +728,16 @@ function catCsv(){
 
 // ---------- routing, state ----------
 function save(){ ls.set("ss-state",{vals:state.vals,calc:state.calc,calcSrc:state.calcSrc,more:state.more}); }
+const CLAUDE_APP = "https://claude.ai/artifact/6M9gCtDboD4tREen1CnaHM";
+function offerClaude(){
+  if(!(window._selfHosted && !window._selfHosted.sample)) return;
+  const run = $("#run"); if(!run) return;
+  run.hidden = true;
+  if(!$("#to-claude")) run.insertAdjacentHTML("afterend", `<a class="btn" id="to-claude" href="${CLAUDE_APP}" target="_blank" rel="noopener" style="text-decoration:none">Open in Claude ↗</a>`);
+  const st = $("#status"); if(st) st.textContent = state.tool==="catalogue"
+    ? "AI reports run in the Claude version, on your own Claude login. It needs the Navgold ERP connector in your Claude account."
+    : "AI tools run in the Claude version, on your own Claude login. Open it, pick the same tool and run it there.";
+}
 function route(){
   const id = (location.hash||(mcpState==="none"?"#calc":"#catalogue")).slice(1);
   const t = TOOLS.find(x=>x.id===id);
@@ -735,7 +745,8 @@ function route(){
   document.querySelectorAll("nav a[data-id]").forEach(a=>{ if(a.dataset.id===state.tool) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); });
   last = null;
   if(t) renderTool(t); else if(state.tool==="more") renderMore(); else if(state.tool==="calc") renderCalc(); else renderCatalogue();
-  if(state.tool!=="calc" && sample===null && window._noSample){ $("#status").textContent = "Claude isn't available in this view, so AI tools can't run here. The profit calculator still works."; }
+  if(window._selfHosted) offerClaude();
+  else if(state.tool!=="calc" && sample===null && window._noSample){ $("#status").textContent = "Claude isn't available in this view, so AI tools can't run here. The profit calculator still works."; }
 }
 
 // ---------- Self-hosted server (same tools through the app's own backend) ----------
@@ -801,7 +812,7 @@ function start(data){
     dl = d;
     if(s){ sample = s; try{ limits = await s.limits(); }catch{} }
     else window._noSample = true;
-    if(state.tool!=="calc" && state.tool!=="catalogue") route(); else if(state.tool==="catalogue" && $("#run")){ $("#run").disabled = !sample; $("#status").textContent = sample ? "No report yet" : "Claude isn't available in this view, so the health check can't run here."; }
+    if(state.tool!=="calc" && state.tool!=="catalogue") route(); else if(state.tool==="catalogue" && $("#run")){ $("#run").disabled = !sample; $("#status").textContent = sample ? "No report yet" : "Claude isn't available in this view, so the health check can't run here."; offerClaude(); }
   })();
 }
 window.claude?.hot ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});

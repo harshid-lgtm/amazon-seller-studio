@@ -39,15 +39,19 @@ through Frappe's REST API. It asks everyone for one shared password.
 git clone https://github.com/harshid-lgtm/amazon-seller-studio.git
 cd amazon-seller-studio
 sudo bash server/install.sh          # installs Node 22 if needed, the service, and /etc/seller-studio.env
-sudo nano /etc/seller-studio.env     # add ANTHROPIC_API_KEY, ERP_API_KEY, ERP_API_SECRET
+sudo nano /etc/seller-studio.env     # add ERP_API_KEY, ERP_API_SECRET (ANTHROPIC_API_KEY optional)
 sudo systemctl restart seller-studio
 ```
 
 Then open `http://<server-ip>:8080` and enter the password printed by the installer
 (any username). To update later: `git pull && sudo bash server/install.sh`.
 
-- **Claude API key:** from the Claude Console (platform.claude.com). Billed per use,
-  separately from any claude.ai plan.
+- **Without a Claude API key** (the default): the Catalogue and profit calculator run on the
+  server, and every AI tool shows an **Open in Claude** button that opens the Claude version,
+  where AI runs on each person's own claude.ai login. A claude.ai subscription can't be used
+  by the server itself.
+- **With a Claude API key** (optional, from platform.claude.com, billed per use): AI tools
+  run directly on the server too.
 - **ERP key:** create a dedicated ERP user with read-only roles and generate its API key
   and secret. Don't use Administrator.
 - **Read-only by design:** the backend only makes GET requests to the ERP, and only for
