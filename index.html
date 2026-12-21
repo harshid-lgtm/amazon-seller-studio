@@ -727,9 +727,9 @@ function catCsv(){
 // ---------- routing, state ----------
 function save(){ ls.set("ss-state",{vals:state.vals,calc:state.calc,calcSrc:state.calcSrc,more:state.more}); }
 function route(){
-  const id = (location.hash||"#catalogue").slice(1);
+  const id = (location.hash||(mcpState==="none"?"#calc":"#catalogue")).slice(1);
   const t = TOOLS.find(x=>x.id===id);
-  state.tool = t ? id : (["more","calc"].includes(id) ? id : "catalogue");
+  state.tool = t ? id : (["more","calc","catalogue"].includes(id) ? id : (mcpState==="none" ? "calc" : "catalogue"));
   document.querySelectorAll("nav a[data-id]").forEach(a=>{ if(a.dataset.id===state.tool) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); });
   last = null;
   if(t) renderTool(t); else if(state.tool==="more") renderMore(); else if(state.tool==="calc") renderCalc(); else renderCatalogue();
@@ -737,6 +737,7 @@ function route(){
 }
 
 function start(data){
+  if(!window.claude?.use) mcpState = "none";
   const saved = ls.get("ss-state",{});
   Object.assign(state, saved, data && Object.keys(data).length ? data : {});
   hist = ls.get("ss-hist",[]);
