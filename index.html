@@ -51,6 +51,7 @@ textarea{min-height:110px;resize:vertical;line-height:1.45}
 .out .bar span{font-size:14px;color:var(--mute)}
 .out .bar .acts .btn{min-height:40px;padding:6px 14px;font-size:15px}
 .wrap{contain:paint;overflow:auto;padding:6px 22px 22px;flex:1}
+[hidden]{display:none!important}
 .empty{display:grid;place-items:center;text-align:center;padding:40px 20px;flex:1;color:var(--mute)}
 .empty strong{display:block;font-family:"Sofia Sans Condensed",sans-serif;font-size:30px;color:var(--ink);margin-bottom:6px}
 .src{padding:0 22px 18px;font-size:14px}
@@ -607,6 +608,7 @@ function drawCat(){
   const fr = $("#fresh");
   if(fr) fr.textContent = cat.at ? `ERP data from ${new Date(cat.at).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}${cat.synced?` · Amazon sales synced ${day(cat.synced)}`:""}` : "";
   if(mcpState==="pending"){ el.innerHTML = `<p class="note">Connecting to Navgold ERP…</p>`; return; }
+  if(mcpState==="none" && window._selfHosted){ el.innerHTML = `<div class="err" style="margin:0">Navgold ERP isn't set up on this server yet. Add the ERP API key and secret to /etc/seller-studio.env, then restart the service. The profit calculator still works.</div>`; return; }
   if(mcpState==="none"){ el.innerHTML = `<div class="err" style="margin:0">Navgold ERP can't be reached from this view. Open the app on claude.ai, signed in, with the Navgold ERP connector connected. The profit calculator and AI tools still work without it.</div>`; return; }
   let h = "";
   if(cat.err) h += `<p class="err" style="margin:0 0 12px">${esc(cat.err)}</p>`;
@@ -736,8 +738,53 @@ function route(){
   if(state.tool!=="calc" && sample===null && window._noSample){ $("#status").textContent = "Claude isn't available in this view, so AI tools can't run here. The profit calculator still works."; }
 }
 
+// ---------- Self-hosted server (same tools through the app's own backend) ----------
+async function selfHosted(){
+  try{
+    const api = p => location.origin + location.pathname.replace(/[^/]*$/, "") + "api/" + p;
+    const r = await fetch(api("health"), {cache:"no-store"});
+    if(!r.ok) return null;
+    const h = await r.json(); if(!h?.selfHosted) return null;
+    window._selfHosted = h;
+    const fail = (code, message, text) => Object.assign(new Error(message || code), {code, text});
+    const sampleFn = async (prompt, opts = {}) => {
+      const res = await fetch(api("sample"), {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({prompt, webSearch:!!opts.webSearch}), signal:opts.signal});
+      if(!res.ok){ const j = await res.json().catch(()=>null); throw fail(res.status===429 ? "rate_limited" : j?.code || "server_error", j?.message || "The server couldn't run this report."); }
+      const rd = res.body.getReader(), dec = new TextDecoder();
+      let buf = "", text = "", done = null;
+      for(;;){
+        const {value, done:end} = await rd.read(); if(end) break;
+        buf += dec.decode(value, {stream:true});
+        let i; while((i = buf.indexOf("\n")) >= 0){
+          const ln = buf.slice(0, i); buf = buf.slice(i + 1); if(!ln.trim()) continue;
+          const m = JSON.parse(ln);
+          if(m.type === "text"){ text = m.text; opts.onText?.({text}); }
+          else if(m.type === "done") done = m;
+          else if(m.type === "error") throw fail(m.code, m.message, text);
+        }
+      }
+      if(!done) throw fail("server_error", "The connection to the server dropped before the report finished.", text);
+      return {text:done.text, truncated:!!done.truncated, sources:done.sources || []};
+    };
+    sampleFn.limits = async () => ({webSearch:!!h.webSearch});
+    const memo = new Map();
+    const mcpApi = {callTool: async (server, tool, input, o = {}) => {
+      const key = tool + JSON.stringify(input), hit = memo.get(key), c = o.cache || {};
+      if(hit && !c.refresh && Date.now() - hit.at < (c.staleTime ?? 0)) return {payload:hit.payload, cache:{storedAt:hit.at}};
+      const res = await fetch(api("erp"), {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({tool, input})});
+      const j = await res.json().catch(()=>null);
+      if(!res.ok) throw fail(j?.code || "upstream_error", j?.message);
+      const at = Date.now(); memo.set(key, {payload:j.payload, at});
+      return {payload:j.payload, cache:{storedAt:at}};
+    }};
+    const dlApi = {save: async ({filename, data}) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], {type:"text/markdown"})); a.download = filename; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href), 2000); }};
+    return async name => name==="sample" ? (h.sample ? sampleFn : Promise.reject(fail("unavailable")))
+      : name==="mcp" ? (h.erp ? mcpApi : Promise.reject(fail("unavailable")))
+      : name==="downloads" ? dlApi : Promise.reject(fail("unavailable"));
+  }catch{ return null; }
+}
+
 function start(data){
-  if(!window.claude?.use) mcpState = "none";
   const saved = ls.get("ss-state",{});
   Object.assign(state, saved, data && Object.keys(data).length ? data : {});
   hist = ls.get("ss-hist",[]);
@@ -747,7 +794,7 @@ function start(data){
   window.claude?.hot?.snapshot(()=>({vals:state.vals,calc:state.calc,calcSrc:state.calcSrc,more:state.more}));
   fetch("skills/index.json").then(r=>r.json()).then(a=>{SKILLS=a; if(state.tool==="more") renderMore();}).catch(()=>{});
   (async()=>{
-    const use = window.claude?.use;
+    const use = window.claude?.use || await selfHosted();
     if(!use){ window._noSample = true; mcpState = "none"; route(); return; }
     use("mcp").catch(()=>null).then(m=>{ mcp = m; mcpState = m ? "ok" : "none"; if(state.tool==="catalogue") renderCatalogue(); });
     const [s,d] = await Promise.all([use("sample").catch(()=>null), use("downloads").catch(()=>null)]);

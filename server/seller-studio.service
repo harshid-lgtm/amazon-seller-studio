@@ -1,0 +1,21 @@
+[Unit]
+Description=Amazon seller studio
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=seller-studio
+Group=seller-studio
+WorkingDirectory=/opt/seller-studio
+EnvironmentFile=/etc/seller-studio.env
+ExecStart=/usr/bin/node /opt/seller-studio/server/server.mjs
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadOnlyPaths=/opt/seller-studio
+
+[Install]
+WantedBy=multi-user.target

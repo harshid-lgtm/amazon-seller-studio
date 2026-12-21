@@ -20,13 +20,43 @@ from a Navgold (Frappe/ERPNext) ERP.
 The page is built as a **Claude artifact**. AI features and ERP access use the
 Claude artifact runtime (`window.claude.use("sample")` and `use("mcp")`), so they
 work only when the page is opened as an artifact on claude.ai with the
-**Navgold ERP Live AI** connector connected. Opened anywhere else (e.g. GitHub
-Pages or a local file), the profit calculator still works and the other pages show
-that Claude/ERP aren't available.
+**Navgold ERP Live AI** connector connected. Served by the included backend (see Self-hosting), everything
+works with your own API keys. Opened anywhere else (e.g. GitHub Pages or a local
+file), only the profit calculator works.
 
 - No build step: `index.html` is plain HTML, CSS and JavaScript.
 - Libraries from CDN: `marked` 12.0.2 and `DOMPurify` 3.5.0.
 - Playbooks are loaded at runtime from `skills/*.md`; `skills/index.json` lists them.
+
+## Self-hosting on your own server (Ubuntu)
+
+`server/` is a small Node.js backend that makes the whole app work without claude.ai:
+it serves the page, runs reports through the Claude API (official `@anthropic-ai/sdk`,
+model `claude-opus-5-5`, streaming, web search when a tool uses it), and reads the ERP
+through Frappe's REST API. It asks everyone for one shared password.
+
+```bash
+git clone https://github.com/harshid-lgtm/amazon-seller-studio.git
+cd amazon-seller-studio
+sudo bash server/install.sh          # installs Node 22 if needed, the service, and /etc/seller-studio.env
+sudo nano /etc/seller-studio.env     # add ANTHROPIC_API_KEY, ERP_API_KEY, ERP_API_SECRET
+sudo systemctl restart seller-studio
+```
+
+Then open `http://<server-ip>:8080` and enter the password printed by the installer
+(any username). To update later: `git pull && sudo bash server/install.sh`.
+
+- **Claude API key:** from the Claude Console (platform.claude.com). Billed per use,
+  separately from any claude.ai plan.
+- **ERP key:** create a dedicated ERP user with read-only roles and generate its API key
+  and secret. Don't use Administrator.
+- **Read-only by design:** the backend only makes GET requests to the ERP, and only for
+  the doctypes the app uses (`Proxy SKU`, `Item`, `Amazon Product Pricing`,
+  `Amazon Product Strategy`, `Amazon Daily Order Stat`, `Bin`, `Product Bundle`,
+  `Supplier Item Price and Stock`).
+- **Keep it on your network:** it uses plain HTTP and is meant for a LAN. Don't forward
+  the port to the internet without putting HTTPS in front of it.
+- Logs: `journalctl -u seller-studio -f`.
 
 ## ERP access (read-only)
 
